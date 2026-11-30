@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="SpendSmart is a simple expense tracker for your income, spending and monthly budget.">
+  <title>SpendSmart | Expense Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#overview" class="logo"><span class="logo-mark">₹</span> SpendSmart</a>
+      <nav aria-label="Main">
+        <a href="#overview">Overview</a>
+        <a href="#add">Add</a>
+        <a href="#history">History</a>
+        <a href="#help">Help</a>
+      </nav>
+      <button type="button" id="themeBtn" class="btn btn-small btn-ghost">Dark mode</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Overview -->
+    <section id="overview">
+      <div class="section-head">
+        <div>
+          <h1>Know where your money goes</h1>
+          <p class="muted">Add what you earn and spend. SpendSmart does the maths.</p>
+        </div>
+        <label class="month-picker">Showing
+          <select id="monthSelect"></select>
+        </label>
+      </div>
+
+      <div class="balance-panel">
+        <div>
+          <p>Balance</p>
+          <p class="balance" id="balance">₹0</p>
+        </div>
+        <dl class="totals">
+          <div>
+            <dt>Income</dt>
+            <dd id="totalIncome">₹0</dd>
+          </div>
+          <div>
+            <dt>Expenses</dt>
+            <dd id="totalExpense">₹0</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="two-columns">
+        <div class="card">
+          <h2>Monthly budget</h2>
+          <form id="budgetForm" class="inline-form" novalidate>
+            <label for="budgetInput" class="sr-only">Monthly budget in rupees</label>
+            <input type="number" id="budgetInput" min="1" step="1" placeholder="e.g. 8000">
+            <button type="submit" class="btn">Save budget</button>
+          </form>
+          <p class="error" id="budgetError" role="alert"></p>
+          <div class="meter" id="budgetMeter" role="progressbar" aria-label="Budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="budgetFill"></div>
+          </div>
+          <p id="budgetMessage" class="muted"></p>
+        </div>
+
+        <div class="card">
+          <h2>Spending by category</h2>
+          <ul id="categoryList" class="category-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Add / edit form -->
+    <section id="add" class="card">
+      <h2 id="formTitle">Add a transaction</h2>
+      <form id="transactionForm" novalidate>
+        <fieldset class="type-switch">
+          <legend class="sr-only">Transaction type</legend>
+          <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
+          <label><input type="radio" name="type" value="income"><span>Income</span></label>
+        </fieldset>
+
+        <div class="form-grid">
+          <label>Description
+            <input type="text" id="description" maxlength="50" placeholder="e.g. Canteen lunch" autocomplete="off">
+          </label>
+          <label>Amount (₹)
+            <input type="number" id="amount" min="0.01" step="0.01" placeholder="0.00" inputmode="decimal">
+          </label>
+          <label>Category
+            <select id="category"></select>
+          </label>
+          <label>Date
+            <input type="date" id="date">
+          </label>
+        </div>
+
+        <p class="error" id="formError" role="alert"></p>
+
+        <div class="actions">
+          <button type="submit" class="btn" id="submitBtn">Add transaction</button>
+          <button type="button" class="btn btn-ghost" id="cancelBtn" hidden>Cancel editing</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- History -->
+    <section id="history" class="card">
+      <h2>History</h2>
+
+      <div class="filters">
+        <label>Search
+          <input type="search" id="searchInput" placeholder="Search description">
+        </label>
+        <label>Type
+          <select id="typeFilter">
+            <option value="all">All types</option>
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+          </select>
+        </label>
+        <label>Sort by
+          <select id="sortSelect">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="high">Highest amount</option>
+            <option value="low">Lowest amount</option>
+          </select>
+        </label>
+      </div>
+
+      <ul id="transactionList" class="transaction-list"></ul>
+      <p id="emptyMessage" class="empty"></p>
+
+      <div class="actions">
+        <button type="button" class="btn btn-ghost" id="exportBtn">Download CSV</button>
+        <button type="button" class="btn btn-ghost" id="sampleBtn">Load sample data</button>
+        <button type="button" class="btn btn-danger" id="clearBtn">Delete all data</button>
+      </div>
+    </section>
+
+    <!-- Help -->
+    <section id="help" class="card">
+      <h2>How to use SpendSmart</h2>
+      <ol>
+        <li>Add your income, such as pocket money or salary.</li>
+        <li>Add each expense with a category and date.</li>
+        <li>Set a monthly budget to see how much you can still spend.</li>
+        <li>Pick a month at the top to review it, or download your records as a CSV file.</li>
+      </ol>
+      <p class="muted">Your data is saved only in this browser. Clearing browser data will remove it.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>SpendSmart. A web development capstone project built with HTML, CSS and JavaScript.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
