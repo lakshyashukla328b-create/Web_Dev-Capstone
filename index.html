@@ -4,33 +4,76 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="SpendSmart is a simple expense tracker for your income, spending and monthly budget.">
+  <meta name="theme-color" content="#0c4a45">
   <title>SpendSmart | Expense Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23f2b134'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' font-family='sans-serif' font-weight='700' fill='%2314262b'%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+  <a href="#overview" class="skip-link">Skip to content</a>
+
   <header class="topbar">
     <div class="container topbar-inner">
-      <a href="#overview" class="logo"><span class="logo-mark">₹</span> SpendSmart</a>
+      <a href="#top" class="logo"><span class="logo-mark">₹</span> SpendSmart</a>
       <nav aria-label="Main">
         <a href="#overview">Overview</a>
         <a href="#add">Add</a>
         <a href="#history">History</a>
         <a href="#help">Help</a>
       </nav>
-      <button type="button" id="themeBtn" class="btn btn-small btn-ghost">Dark mode</button>
+      <button type="button" id="themeBtn" class="btn btn-small btn-ghost" aria-label="Switch colour theme">Dark mode</button>
     </div>
   </header>
 
-  <main class="container">
+  <!-- Hero / front page -->
+  <section class="hero" id="top" aria-labelledby="heroTitle">
+    <div class="container hero-inner">
+      <div class="hero-text">
+        <p class="hero-tag">Personal finance tracker</p>
+        <h1 id="heroTitle">Take control of <span>every rupee</span></h1>
+        <p class="hero-lead">Record your income and expenses, set a monthly budget and see exactly where your money goes, all in one clean dashboard.</p>
+        <div class="hero-actions">
+          <a href="#add" class="btn btn-accent">Start tracking</a>
+          <button type="button" class="btn btn-outline-light" id="heroDemoBtn">Try with demo data</button>
+        </div>
+        <ul class="hero-points">
+          <li>🔒 Private: data stays in your browser</li>
+          <li>📊 Live charts and budget alerts</li>
+          <li>⬇️ Export to CSV anytime</li>
+        </ul>
+      </div>
+
+      <div class="hero-card" aria-hidden="true">
+        <p class="hero-card-label">Balance this month</p>
+        <p class="hero-card-amount">₹12,450</p>
+        <div class="hero-bars">
+          <span style="height:45%"></span>
+          <span style="height:70%"></span>
+          <span style="height:55%"></span>
+          <span style="height:85%"></span>
+          <span style="height:60%"></span>
+          <span style="height:95%"></span>
+        </div>
+        <div class="hero-chips">
+          <span class="chip chip-in">▲ ₹20,000 income</span>
+          <span class="chip chip-out">▼ ₹7,550 spent</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container" id="main">
 
     <!-- Overview -->
     <section id="overview">
       <div class="section-head">
         <div>
-          <h1>Know where your money goes</h1>
+          <p class="eyebrow" id="greeting">Welcome</p>
+          <h2 class="page-title">Know where your money goes</h2>
           <p class="muted">Add what you earn and spend. SpendSmart does the maths.</p>
         </div>
         <label class="month-picker">Showing
@@ -40,20 +83,44 @@
 
       <div class="balance-panel">
         <div>
-          <p>Balance</p>
+          <p class="panel-label">Balance</p>
           <p class="balance" id="balance">₹0</p>
         </div>
         <dl class="totals">
-          <div>
+          <div class="total-income">
             <dt>Income</dt>
             <dd id="totalIncome">₹0</dd>
           </div>
-          <div>
+          <div class="total-expense">
             <dt>Expenses</dt>
             <dd id="totalExpense">₹0</dd>
           </div>
         </dl>
       </div>
+
+      <!-- Quick stats -->
+      <ul class="stats" aria-label="Quick statistics">
+        <li class="stat">
+          <span class="stat-icon" aria-hidden="true">📈</span>
+          <span class="stat-label">Savings rate</span>
+          <strong id="statSavings">–</strong>
+        </li>
+        <li class="stat">
+          <span class="stat-icon" aria-hidden="true">📅</span>
+          <span class="stat-label">Avg. spend per day</span>
+          <strong id="statDaily">–</strong>
+        </li>
+        <li class="stat">
+          <span class="stat-icon" aria-hidden="true">🏆</span>
+          <span class="stat-label">Top category</span>
+          <strong id="statTop">–</strong>
+        </li>
+        <li class="stat">
+          <span class="stat-icon" aria-hidden="true">🧾</span>
+          <span class="stat-label">Transactions</span>
+          <strong id="statCount">0</strong>
+        </li>
+      </ul>
 
       <div class="two-columns">
         <div class="card">
@@ -72,8 +139,28 @@
 
         <div class="card">
           <h2>Spending by category</h2>
-          <ul id="categoryList" class="category-list"></ul>
+          <div class="donut-wrap">
+            <div class="donut">
+              <svg id="donut" viewBox="0 0 42 42" role="img" aria-label="Spending by category chart"></svg>
+              <div class="donut-center">
+                <strong id="donutTotal">₹0</strong>
+                <small>spent</small>
+              </div>
+            </div>
+            <ul id="categoryList" class="category-list"></ul>
+          </div>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Last 6 months</h2>
+          <p class="legend">
+            <span><i class="dot dot-income"></i> Income</span>
+            <span><i class="dot dot-expense"></i> Expenses</span>
+          </p>
+        </div>
+        <div id="trendChart" class="trend" role="img" aria-label="Income and expenses for the last six months"></div>
       </div>
     </section>
 
