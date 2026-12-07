@@ -4,6 +4,22 @@ const CATEGORIES = {
   income: ["Pocket money", "Salary", "Freelance", "Gift", "Other"]
 };
 
+// Icon and colour for every category (used in the chart and history list)
+const CATEGORY_META = {
+  "Food":          { icon: "🍔", color: "#e8833a" },
+  "Travel":        { icon: "🚌", color: "#2f80c9" },
+  "Shopping":      { icon: "🛍️", color: "#c2478f" },
+  "Bills":         { icon: "💡", color: "#d4a017" },
+  "Education":     { icon: "📚", color: "#6a5acd" },
+  "Health":        { icon: "💊", color: "#2eaa7a" },
+  "Entertainment": { icon: "🎬", color: "#d6455d" },
+  "Other":         { icon: "📦", color: "#7b8a8e" },
+  "Pocket money":  { icon: "💰", color: "#2eaa7a" },
+  "Salary":        { icon: "💼", color: "#2f80c9" },
+  "Freelance":     { icon: "💻", color: "#6a5acd" },
+  "Gift":          { icon: "🎁", color: "#c2478f" }
+};
+
 // ===== Saving and loading (localStorage) =====
 function load(key, fallback) {
   try {
@@ -83,6 +99,10 @@ function createElement(tag, className, text) {
   return element;
 }
 
+function metaFor(category) {
+  return CATEGORY_META[category] || CATEGORY_META.Other;
+}
+
 let toastTimer;
 function showToast(message) {
   const toast = $("toast");
@@ -102,8 +122,10 @@ function render() {
     : transactions.filter((item) => item.date.startsWith(month));
 
   renderSummary(visible);
+  renderStats(visible, month);
   renderBudget();
   renderCategories(visible);
+  renderTrend();
   renderHistory(visible);
 }
 
@@ -121,6 +143,34 @@ function renderMonthOptions() {
   monthSelect.value = current;
 }
 
+// The balance number counts up smoothly when it changes
+let shownBalance = 0;
+let balanceFrame;
+function animateBalance(target) {
+  const element = $("balance");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  cancelAnimationFrame(balanceFrame);
+
+  if (reduceMotion || shownBalance === target) {
+    shownBalance = target;
+    element.textContent = formatMoney(target);
+    return;
+  }
+
+  const start = shownBalance;
+  const startTime = performance.now();
+
+  function step(now) {
+    const progress = Math.min((now - startTime) / 500, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    shownBalance = start + (target - start) * eased;
+    element.textContent = progress < 1 ? formatMoney(Math.round(shownBalance)) : formatMoney(target);
+    if (progress < 1) balanceFrame = requestAnimationFrame(step);
+    else shownBalance = target;
+  }
+  balanceFrame = requestAnimationFrame(step);
+}
+
 function renderSummary(list) {
   const income = total(list.filter((item) => item.type === "income"));
   const expense = total(list.filter((item) => item.type === "expense"));
@@ -128,8 +178,44 @@ function renderSummary(list) {
 
   $("totalIncome").textContent = formatMoney(income);
   $("totalExpense").textContent = formatMoney(expense);
-  $("balance").textContent = formatMoney(balance);
+  animateBalance(balance);
   $("balance").classList.toggle("negative", balance < 0);
+}
+
+function renderStats(list, month) {
+  const income = total(list.filter((item) => item.type === "income"));
+  const expenses = list.filter((item) => item.type === "expense");
+  const spent = total(expenses);
+
+  // Savings rate = (income - expenses) / income
+  $("statSavings").textContent = income > 0
+    ? Math.round(((income - spent) / income) * 100) + "%"
+    : "–";
+
+  // Average spend per day (not shown for "All time")
+  let daily = "–";
+  if (month !== "all" && spent > 0) {
+    const [year, number] = month.split("-").map(Number);
+    const days = month === today().slice(0, 7)
+      ? Number(today().slice(8))
+      : new Date(year, number, 0).getDate();
+    daily = formatMoney(Math.round(spent / days));
+  }
+  $("statDaily").textContent = daily;
+
+  // Category with the highest spending
+  let top = "–";
+  let topSum = 0;
+  CATEGORIES.expense.forEach((name) => {
+    const sum = total(expenses.filter((item) => item.category === name));
+    if (sum > topSum) {
+      topSum = sum;
+      top = `${metaFor(name).icon} ${name}`;
+    }
+  });
+  $("statTop").textContent = top;
+
+  $("statCount").textContent = list.length;
 }
 
 function renderBudget() {
@@ -156,39 +242,119 @@ function renderBudget() {
   $("budgetMessage").textContent = message;
 }
 
+// Doughnut chart + legend for spending by category
 function renderCategories(list) {
   const expenses = list.filter((item) => item.type === "expense");
   const allSpent = total(expenses);
   const container = $("categoryList");
+  const svg = $("donut");
+  const svgNS = "http://www.w3.org/2000/svg";
+
   container.innerHTML = "";
+  svg.innerHTML = "";
+  $("donutTotal").textContent = formatMoney(allSpent);
+
+  // grey ring that is always visible behind the coloured parts
+  const track = document.createElementNS(svgNS, "circle");
+  track.setAttribute("class", "donut-track");
+  track.setAttribute("cx", "21");
+  track.setAttribute("cy", "21");
+  track.setAttribute("r", "15.9155");
+  track.setAttribute("fill", "none");
+  track.setAttribute("stroke-width", "5");
+  svg.append(track);
 
   if (expenses.length === 0) {
     container.append(createElement("li", "muted", "No expenses yet for this period."));
+    svg.setAttribute("aria-label", "No spending yet");
     return;
   }
 
-  CATEGORIES.expense
+  const groups = CATEGORIES.expense
     .map((name) => ({ name, sum: total(expenses.filter((item) => item.category === name)) }))
     .filter((group) => group.sum > 0)
-    .sort((a, b) => b.sum - a.sum)
-    .forEach((group) => {
-      const percent = (group.sum / allSpent) * 100;
+    .sort((a, b) => b.sum - a.sum);
 
-      const li = createElement("li");
-      const row = createElement("div", "category-row");
-      row.append(
-        createElement("span", "", group.name),
-        createElement("span", "", `${formatMoney(group.sum)} (${Math.round(percent)}%)`)
-      );
+  let used = 0; // how much of the ring is already drawn (0 to 100)
+  const summary = [];
 
-      const bar = createElement("div", "bar");
-      const fill = createElement("div");
-      fill.style.width = percent + "%";
-      bar.append(fill);
+  groups.forEach((group) => {
+    const percent = (group.sum / allSpent) * 100;
+    const color = metaFor(group.name).color;
 
-      li.append(row, bar);
-      container.append(li);
+    // The circle has a length of 100, so the percentage is the dash length
+    const gap = groups.length > 1 ? 0.6 : 0;
+    const segment = document.createElementNS(svgNS, "circle");
+    segment.setAttribute("class", "donut-segment");
+    segment.setAttribute("cx", "21");
+    segment.setAttribute("cy", "21");
+    segment.setAttribute("r", "15.9155");
+    segment.setAttribute("fill", "none");
+    segment.setAttribute("stroke", color);
+    segment.setAttribute("stroke-width", "5");
+    segment.setAttribute("stroke-dasharray", `${Math.max(percent - gap, 0.1)} ${100 - percent + gap}`);
+    segment.setAttribute("stroke-dashoffset", String(25 - used)); // start at the top
+    svg.append(segment);
+    used += percent;
+
+    const li = createElement("li");
+    const dot = createElement("i", "dot");
+    dot.style.background = color;
+    li.append(
+      dot,
+      createElement("span", "", group.name),
+      createElement("span", "cat-amount", `${formatMoney(group.sum)} · ${Math.round(percent)}%`)
+    );
+    container.append(li);
+    summary.push(`${group.name} ${Math.round(percent)}%`);
+  });
+
+  svg.setAttribute("aria-label", "Spending by category: " + summary.join(", "));
+}
+
+// Bar chart of income and expenses for the last 6 months
+function renderTrend() {
+  const base = monthSelect.value === "all" ? today().slice(0, 7) : monthSelect.value;
+  const [year, number] = base.split("-").map(Number);
+  const container = $("trendChart");
+  container.innerHTML = "";
+
+  const data = [];
+  for (let i = 5; i >= 0; i--) {
+    const date = new Date(year, number - 1 - i, 1);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const monthItems = transactions.filter((item) => item.date.startsWith(key));
+    data.push({
+      key,
+      label: date.toLocaleDateString("en-IN", { month: "short" }),
+      income: total(monthItems.filter((item) => item.type === "income")),
+      expense: total(monthItems.filter((item) => item.type === "expense"))
     });
+  }
+
+  const max = Math.max(1, ...data.map((d) => Math.max(d.income, d.expense)));
+  const description = [];
+
+  data.forEach((d) => {
+    const column = createElement("div", d.key === base ? "trend-col current" : "trend-col");
+    const bars = createElement("div", "trend-bars");
+
+    const incomeBar = createElement("div", "t-bar income");
+    incomeBar.style.height = (d.income / max) * 100 + "%";
+    incomeBar.title = `${d.label} income: ${formatMoney(d.income)}`;
+
+    const expenseBar = createElement("div", "t-bar expense");
+    expenseBar.style.height = (d.expense / max) * 100 + "%";
+    expenseBar.title = `${d.label} expenses: ${formatMoney(d.expense)}`;
+
+    bars.append(incomeBar, expenseBar);
+    column.append(bars, createElement("span", "trend-label", d.label));
+    container.append(column);
+
+    description.push(`${d.label}: income ${formatMoney(d.income)}, expenses ${formatMoney(d.expense)}`);
+  });
+
+  container.setAttribute("aria-label", "Income and expenses for the last six months. " + description.join("; "));
 }
 
 function renderHistory(list) {
@@ -215,6 +381,11 @@ function renderHistory(list) {
   results.forEach((item) => {
     const li = createElement("li", "transaction");
 
+    const meta = metaFor(item.category);
+    const icon = createElement("span", "tx-icon", meta.icon);
+    icon.style.background = meta.color + "26"; // same colour, very light
+    icon.setAttribute("aria-hidden", "true");
+
     const details = createElement("div");
     details.append(
       createElement("strong", "", item.description),
@@ -236,13 +407,13 @@ function renderHistory(list) {
     deleteButton.addEventListener("click", () => deleteTransaction(item.id));
 
     buttons.append(editButton, deleteButton);
-    li.append(details, amount, buttons);
+    li.append(icon, details, amount, buttons);
     container.append(li);
   });
 
   let empty = "";
-  if (list.length === 0) empty = "No transactions for this period. Add one above or load sample data.";
-  else if (results.length === 0) empty = "Nothing matches. Try a different search or type.";
+  if (list.length === 0) empty = "🪙 No transactions for this period. Add one above or load sample data.";
+  else if (results.length === 0) empty = "🔍 Nothing matches. Try a different search or type.";
   $("emptyMessage").textContent = empty;
 }
 
@@ -394,26 +565,48 @@ $("exportBtn").addEventListener("click", () => {
 });
 
 // ===== Sample data (useful for your demo) =====
+// Three months of entries, so the charts look good straight away.
+// Each row: [months ago, day of month, type, description, amount, category]
 $("sampleBtn").addEventListener("click", () => {
   if (transactions.length > 0 && !confirm("Add sample entries to your existing data?")) return;
 
-  const month = today().slice(0, 7);
-  const day = today().slice(8);
   const samples = [
-    ["income", "Monthly pocket money", 10000, "Pocket money"],
-    ["income", "Logo design work", 2500, "Freelance"],
-    ["expense", "Canteen lunch", 850, "Food"],
-    ["expense", "Bus pass", 600, "Travel"],
-    ["expense", "Course books", 1400, "Education"],
-    ["expense", "Mobile recharge", 299, "Bills"],
-    ["expense", "Movie night", 450, "Entertainment"]
+    [0, 1, "income", "Monthly pocket money", 10000, "Pocket money"],
+    [0, 4, "income", "Logo design work", 2500, "Freelance"],
+    [0, 2, "expense", "Canteen lunch", 850, "Food"],
+    [0, 3, "expense", "Bus pass", 600, "Travel"],
+    [0, 5, "expense", "Course books", 1400, "Education"],
+    [0, 6, "expense", "Mobile recharge", 299, "Bills"],
+    [0, 8, "expense", "Movie night", 450, "Entertainment"],
+    [1, 1, "income", "Monthly pocket money", 10000, "Pocket money"],
+    [1, 12, "income", "Birthday gift", 1500, "Gift"],
+    [1, 3, "expense", "Canteen lunch", 920, "Food"],
+    [1, 7, "expense", "Bus pass", 600, "Travel"],
+    [1, 15, "expense", "New headphones", 1799, "Shopping"],
+    [1, 20, "expense", "Doctor visit", 500, "Health"],
+    [1, 22, "expense", "Mobile recharge", 299, "Bills"],
+    [2, 1, "income", "Monthly pocket money", 10000, "Pocket money"],
+    [2, 10, "income", "Website project", 3500, "Freelance"],
+    [2, 4, "expense", "Canteen lunch", 780, "Food"],
+    [2, 9, "expense", "Bus pass", 600, "Travel"],
+    [2, 18, "expense", "Exam fees", 1200, "Education"],
+    [2, 25, "expense", "Weekend trip", 1500, "Entertainment"]
   ];
 
-  samples.forEach(([type, description, amount, category], index) => {
+  const now = new Date();
+  const todayDay = now.getDate();
+
+  samples.forEach(([monthsAgo, day, type, description, amount, category], index) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1);
+    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    // never put a sample entry in the future
+    const safeDay = Math.min(day, monthsAgo === 0 ? todayDay : lastDay);
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+
     transactions.push({
       id: `${Date.now()}-${index}`,
       type, description, amount, category,
-      date: `${month}-${day}`
+      date: `${date.getFullYear()}-${month}-${String(safeDay).padStart(2, "0")}`
     });
   });
 
@@ -424,7 +617,7 @@ $("sampleBtn").addEventListener("click", () => {
   }
 
   save("spendsmart-transactions", transactions);
-  monthSelect.value = month;
+  monthSelect.value = today().slice(0, 7);
   render();
   showToast("Sample data added");
 });
@@ -455,8 +648,45 @@ $("themeBtn").addEventListener("click", () => {
   save("spendsmart-theme", next);
 });
 
+// ===== Front page demo button =====
+$("heroDemoBtn").addEventListener("click", () => {
+  $("sampleBtn").click(); // reuse the "Load sample data" button
+  $("overview").scrollIntoView();
+});
+
+// ===== Greeting =====
+function showGreeting() {
+  const hour = new Date().getHours();
+  const word = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const date = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+  $("greeting").textContent = `${word} · ${date}`;
+}
+
+// ===== Highlight the menu link of the section you are viewing =====
+function watchSections() {
+  if (!("IntersectionObserver" in window)) return;
+
+  const links = document.querySelectorAll("nav a");
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      links.forEach((link) => {
+        const active = link.getAttribute("href") === "#" + entry.target.id;
+        if (active) link.setAttribute("aria-current", "true");
+        else link.removeAttribute("aria-current");
+      });
+    });
+  }, { rootMargin: "-35% 0px -55% 0px" });
+
+  ["overview", "add", "history", "help"].forEach((id) => observer.observe($(id)));
+}
+
 // ===== Start the app =====
-setTheme(load("spendsmart-theme", "light"));
+// Use the visitor's own computer theme the first time they open the site
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+setTheme(load("spendsmart-theme", prefersDark ? "dark" : "light"));
 if (budget) $("budgetInput").value = budget;
+showGreeting();
+watchSections();
 resetForm();
 render();
